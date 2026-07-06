@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600" viewBox="0 0 1200 1600">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="35%" r="80%">
+      <stop offset="0%" stop-color="#2a2230"/>
+      <stop offset="55%" stop-color="#14101a"/>
+      <stop offset="100%" stop-color="#0a080d"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#0a080d"/>
+      <stop offset="100%" stop-color="#1c1622"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="1600" fill="url(#g)"/>
+  <rect y="1150" width="1200" height="450" fill="url(#floor)"/>
+  <circle cx="600" cy="560" r="230" fill="none" stroke="#c9a24b" stroke-width="2" opacity="0.35"/>
+  <circle cx="600" cy="560" r="160" fill="none" stroke="#c9a24b" stroke-width="1" opacity="0.25"/>
+  <text x="600" y="575" text-anchor="middle" font-family="Georgia, serif" font-size="44" fill="#c9a24b" opacity="0.8" letter-spacing="6">!&</text>
+  <text x="600" y="640" text-anchor="middle" font-family="monospace" font-size="22" fill="#9a9182" opacity="0.7" letter-spacing="3">?>;>68 A2>9 PNG 2 /public/scenes</text>
+</svg>

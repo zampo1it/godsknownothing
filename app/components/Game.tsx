@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DebugStartOptions } from "../game/debug";
 import type { Choice, Flags, LogLine, Skills, Story } from "../game/types";
 import {
   isChoiceVisible,
@@ -12,6 +13,7 @@ import { SceneImage } from "./SceneImage";
 import { DialogueLog, type LogEntry } from "./DialogueLog";
 import { Choices } from "./Choices";
 import { RollOverlay } from "./RollOverlay";
+import { TornBubble } from "./TornBubble";
 
 /** Build a log entry for a single line. Keys stay unique via the per-scene seq. */
 function lineEntry(
@@ -32,26 +34,29 @@ function lineEntry(
 export function Game({
   story,
   initialSkills,
+  initialStart,
   onRestart,
 }: {
   story: Story;
   initialSkills: Skills;
+  initialStart?: DebugStartOptions;
   onRestart: () => void;
 }) {
-  const startScene = story.scenes[story.start];
+  const startSceneId = initialStart?.sceneId ?? story.start;
+  const startScene = story.scenes[startSceneId];
 
   const [skills] = useState<Skills>(initialSkills);
   const initialFlags = useMemo(() => {
-    const f: Flags = {};
+    const f: Flags = { ...initialStart?.flags };
     startScene.setFlags?.forEach((k) => (f[k] = true));
     return f;
-  }, [startScene]);
+  }, [startScene, initialStart]);
   const startLines = useMemo(
     () => visibleLines(startScene, initialSkills, initialFlags),
     [startScene, initialSkills, initialFlags],
   );
   const [flags, setFlags] = useState<Flags>(initialFlags);
-  const [sceneId, setSceneId] = useState(story.start);
+  const [sceneId, setSceneId] = useState(startSceneId);
   const seqRef = useRef(0);
   const [entries, setEntries] = useState<LogEntry[]>(() =>
     startLines.length ? [lineEntry(startLines, 0, 0, initialSkills)] : [],
@@ -65,6 +70,7 @@ export function Game({
   const [titleCard, setTitleCard] = useState<string[] | null>(
     startScene.titleCard ?? null,
   );
+  const titleGenRef = useRef(0);
 
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +91,7 @@ export function Game({
   // single navigation choice leads straight to a scene with no lines but with
   // choices, and skip it — the next choices appear immediately.
   const passThrough = useMemo(() => {
+    if (titleCard) return null;
     if (!allRevealed || scene.ending) return null;
     if (visibleChoices.length !== 1) return null;
     const only = visibleChoices[0];
@@ -92,6 +99,7 @@ export function Game({
     if (only.next === sceneId) return null;
     const dest = story.scenes[only.next];
     if (!dest) return null;
+    if (dest.titleCard) return null;
     const merged = only.setFlags?.length
       ? { ...flags, ...Object.fromEntries(only.setFlags.map((k) => [k, true])) }
       : flags;
@@ -104,7 +112,39 @@ export function Game({
     );
     if (destChoices.length === 0) return null;
     return { next: only.next, merged };
-  }, [allRevealed, scene, visibleChoices, sceneId, story, flags, skills]);
+  }, [titleCard, allRevealed, scene, visibleChoices, sceneId, story, flags, skills]);
+
+  // Empty bridge scenes with a chapter title card → jump straight into content
+  // after the title fades. Do NOT apply to ordinary menus (e.g. excuse list)
+  // where a single remaining choice must still be clicked by the player.
+  const sceneBridge = useMemo(() => {
+    if (titleCard || pendingRoll) return null;
+    if (!scene.titleCard) return null;
+    if (sceneLines.length > 0 || scene.ending) return null;
+    if (visibleChoices.length !== 1) return null;
+    const only = visibleChoices[0];
+    if (!only.next || only.check) return null;
+    const dest = story.scenes[only.next];
+    if (!dest) return null;
+    const merged = only.setFlags?.length
+      ? { ...flags, ...Object.fromEntries(only.setFlags.map((k) => [k, true])) }
+      : flags;
+    const destFlags = dest.setFlags?.length
+      ? { ...merged, ...Object.fromEntries(dest.setFlags.map((k) => [k, true])) }
+      : merged;
+    if (visibleLines(dest, skills, destFlags).length === 0) return null;
+    return { next: only.next, merged };
+  }, [
+    titleCard,
+    pendingRoll,
+    scene.titleCard,
+    sceneLines.length,
+    scene.ending,
+    visibleChoices,
+    story,
+    flags,
+    skills,
+  ]);
 
   const enterScene = useCallback(
     (id: string, baseFlags: Flags = flags) => {
@@ -116,7 +156,12 @@ export function Game({
         ? { ...baseFlags, ...Object.fromEntries(next.setFlags.map((k) => [k, true])) }
         : baseFlags;
       setSceneId(id);
-      if (next.titleCard) setTitleCard(next.titleCard);
+      if (next.titleCard) {
+        titleGenRef.current += 1;
+        setTitleCard(next.titleCard);
+      } else {
+        setTitleCard(null);
+      }
       seqRef.current += 1;
       const seq = seqRef.current;
       const nextLines = visibleLines(next, skills, mergedFlags);
@@ -139,6 +184,11 @@ export function Game({
     enterScene(passThrough.next, passThrough.merged);
   }, [pendingRoll, passThrough, enterScene]);
 
+  useEffect(() => {
+    if (pendingRoll || !sceneBridge) return;
+    enterScene(sceneBridge.next, sceneBridge.merged);
+  }, [pendingRoll, sceneBridge, enterScene]);
+
   // Keep the dialogue pinned to the newest line after every reveal.
   useEffect(() => {
     const el = logRef.current;
@@ -146,16 +196,16 @@ export function Game({
   }, [entries, revealed]);
 
   const continueLine = useCallback(() => {
-    if (revealed >= sceneLines.length) return;
+    if (titleCard || revealed >= sceneLines.length) return;
     const seq = seqRef.current;
     const i = revealed;
     setEntries((prev) => [...prev, lineEntry(sceneLines, seq, i, skills)]);
     setRevealed((r) => r + 1);
-  }, [sceneLines, revealed, skills]);
+  }, [sceneLines, revealed, skills, titleCard]);
 
   const handleChoose = useCallback(
     (choice: Choice) => {
-      if (pendingRoll) return; // wait for the dice overlay to resolve
+      if (pendingRoll || titleCard) return; // wait for the dice overlay / title card
 
       // Apply the option's flags synchronously so the very next scene's
       // conditional lines and any roll bonuses already see them.
@@ -172,7 +222,7 @@ export function Game({
 
       if (choice.next) enterScene(choice.next, nextFlags);
     },
-    [pendingRoll, skills, flags, enterScene],
+    [pendingRoll, titleCard, skills, flags, enterScene],
   );
 
   const resolvePendingRoll = useCallback(() => {
@@ -191,49 +241,61 @@ export function Game({
       </section>
 
       {/* RIGHT — dialogue + choices */}
-      <section
-        className="relative z-10 flex h-[62vh] w-full flex-col bg-de-bg bg-cover bg-center lg:h-full lg:w-2/5"
-        style={{ backgroundImage: "url('/scenes/dialogesBackground.png')" }}
-      >
-        {/* Darkening overlay keeps the painterly texture readable behind text */}
-        <div className="pointer-events-none absolute inset-0 bg-de-bg/55" />
-
-        {/* The clip box is pushed ~4rem to the left (over the scene image) and the
-            content padded back, so per-line bubble backdrops can bleed past the
-            panel's left edge instead of being cut off. */}
+      <section className="relative z-10 flex h-[62vh] min-h-0 w-full flex-col lg:h-full lg:w-2/5">
+        {/* Full-bleed layers — pinned to the panel, independent of flex children height */}
         <div
-          ref={logRef}
-          className="de-scroll relative z-20 -ml-16 w-[calc(100%+4rem)] flex-1 overflow-y-auto overflow-x-hidden py-8 pl-[5.5rem] pr-6"
-        >
-          <DialogueLog entries={entries} />
-        </div>
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-de-bg bg-cover bg-center"
+          style={{ backgroundImage: "url('/scenes/dialogesBackground.png')" }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-[1] bg-de-bg/55"
+        />
 
-        {/* Bottom: continue prompt, choices, or ending — pinned to the panel bottom. */}
-        <div className="relative max-h-[55%] shrink-0 overflow-y-auto overflow-x-hidden px-6 pb-6 pt-2">
-          {!allRevealed ? (
-            <button
-              type="button"
-              onClick={continueLine}
-              className="flex w-full items-center gap-2 px-4 py-3 text-left text-[#e9a16b] transition-colors hover:text-[#f2b483]"
-            >
-              <span className="text-xl leading-none">▸</span>
-              <span>Продолжить</span>
-            </button>
-          ) : scene.ending ? (
-            <button
-              type="button"
-              onClick={onRestart}
-              className="bg-de-gold/10 px-5 py-2 font-mono text-xs uppercase tracking-[0.2em] text-de-gold transition-colors hover:bg-de-gold/20"
-            >
-              Начать заново
-            </button>
-          ) : passThrough ? null : (
-            <Choices
-              choices={visibleChoices}
-              skills={skills}
-              onChoose={handleChoose}
-            />
-          )}
+        <div className="relative z-[2] flex min-h-0 flex-1 flex-col">
+          {/* The clip box is pushed ~4rem to the left (over the scene image) and the
+              content padded back, so per-line bubble backdrops can bleed past the
+              panel's left edge instead of being cut off. */}
+          <div
+            ref={logRef}
+            className="de-scroll relative -ml-16 min-h-0 w-[calc(100%+4rem)] flex-1 overflow-y-auto overflow-x-hidden py-8 pl-[5.5rem] pr-6"
+          >
+            <DialogueLog entries={entries} />
+          </div>
+
+          {/* Bottom: continue prompt, choices, or ending — pinned to the panel bottom. */}
+          <div className="relative shrink-0 overflow-x-hidden px-6 pb-6 pt-2">
+            {!allRevealed ? (
+              <TornBubble>
+                <button
+                  type="button"
+                  onClick={continueLine}
+                  disabled={!!titleCard}
+                  className="flex w-full items-center gap-2 px-5 py-4 text-left text-[#e9a16b] transition-colors hover:text-[#f2b483] disabled:opacity-30"
+                >
+                  <span className="text-xl leading-none">▸</span>
+                  <span>Продолжить</span>
+                </button>
+              </TornBubble>
+            ) : scene.ending ? (
+              <TornBubble>
+                <button
+                  type="button"
+                  onClick={onRestart}
+                  className="w-full px-5 py-4 font-mono text-xs uppercase tracking-[0.2em] text-de-gold transition-colors hover:text-[#f2b483]"
+                >
+                  Начать заново
+                </button>
+              </TornBubble>
+            ) : titleCard || passThrough || sceneBridge ? null : (
+              <Choices
+                choices={visibleChoices}
+                skills={skills}
+                onChoose={handleChoose}
+              />
+            )}
+          </div>
         </div>
       </section>
 
@@ -248,8 +310,12 @@ export function Game({
       {titleCard && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black px-6">
           <h2
+            key={titleGenRef.current}
             className="de-chapter text-center text-3xl uppercase leading-[1.5] tracking-[0.3em] text-de-gold sm:text-4xl"
-            onAnimationEnd={() => setTitleCard(null)}
+            onAnimationEnd={() => {
+              const gen = titleGenRef.current;
+              setTitleCard((cur) => (cur && gen === titleGenRef.current ? null : cur));
+            }}
           >
             {titleCard.map((line, i) => (
               <span key={i}>

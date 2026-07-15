@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { DebugStartOptions } from "../game/debug";
 import type { Skills, Story } from "../game/types";
 import { CharacterCreation } from "./CharacterCreation";
 import { Game } from "./Game";
@@ -22,15 +23,19 @@ function ChapterTitle({ onDone }: { onDone: () => void }) {
 
 export function GameRoot({ story }: { story: Story }) {
   const [skills, setSkills] = useState<Skills | null>(null);
+  const [debugStart, setDebugStart] = useState<DebugStartOptions | undefined>();
   const [showTitle, setShowTitle] = useState(false);
 
   if (!skills) {
     return (
       <CharacterCreation
         title={story.title}
-        onDone={(s) => {
+        onDone={(s, debug) => {
           setSkills(s);
-          setShowTitle(true);
+          setDebugStart(debug);
+          const skipTitle =
+            debug != null && debug.sceneId !== story.start;
+          setShowTitle(!skipTitle);
         }}
       />
     );
@@ -44,8 +49,10 @@ export function GameRoot({ story }: { story: Story }) {
     <Game
       story={story}
       initialSkills={skills}
+      initialStart={debugStart}
       onRestart={() => {
         setSkills(null);
+        setDebugStart(undefined);
         setShowTitle(false);
       }}
     />

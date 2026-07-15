@@ -3,7 +3,7 @@
 import type { Choice, Skills } from "../game/types";
 import { SKILLS } from "../game/skills";
 
-const BUBBLE_BG = "/scenes/oneDialogeBackground.png";
+import { TornBubble } from "./TornBubble";
 
 export function Choices({
   choices,
@@ -26,22 +26,13 @@ export function Choices({
           : null;
 
         return (
-          <li key={choice.id} className="relative">
-            {/* Torn grunge backdrop behind each choice, matching the dialogue lines. */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 -mx-9 bg-center opacity-90"
-              style={{
-                backgroundImage: `url('${BUBBLE_BG}')`,
-                backgroundSize: "100% 100%",
-                transform: "scaleX(-1)",
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => onChoose(choice)}
-              className="group relative flex w-full items-baseline gap-2 px-5 py-4 text-left transition-colors focus:outline-none"
-            >
+          <li key={choice.id}>
+            <TornBubble>
+              <button
+                type="button"
+                onClick={() => onChoose(choice)}
+                className="group flex w-full items-baseline gap-2 px-5 py-4 text-left transition-colors focus:outline-none"
+              >
               <span className="text-[#e9a16b] group-hover:text-[#f2b483]">
                 {i + 1}.
               </span>
@@ -57,6 +48,7 @@ export function Choices({
                 )}
               </span>
             </button>
+            </TornBubble>
           </li>
         );
       })}

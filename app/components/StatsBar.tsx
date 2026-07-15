@@ -9,7 +9,7 @@ export function StatsBar({ skills }: { skills: Skills }) {
       {SKILL_LIST.map((meta) => (
         <div
           key={meta.id}
-          title={meta.descriptions[skills[meta.id]]}
+          title={meta.blurb}
           className="flex items-center justify-between gap-2 bg-de-bg/90 px-3 py-2"
         >
           <span

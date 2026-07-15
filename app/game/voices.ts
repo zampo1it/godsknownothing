@@ -20,6 +20,17 @@ const EXTRA_VOICES: Record<string, VoiceMeta> = {
   apathy: { name: "АПАТИЯ", color: "#8f8f8f" },
   powerless: { name: "БЕССИЛИЕ", color: "#9a8592" },
   dejection: { name: "ПОДАВЛЕННОСТЬ", color: "#6b6f96" },
+  observation: { name: "НАБЛЮДЕНИЕ", color: "#a8b87a" },
+  
+  // Новые голоса:
+  vigilance: { name: "БДИТЕЛЬНОСТЬ", color: "#bd5353" },
+  intuition: { name: "ИНТУИЦИЯ", color: "#4fa88e" },
+  cynicism: { name: "ЦИНИЗМ", color: "#a18276" },
+  guilt: { name: "ВИНА", color: "#776085" },
+  disgust: { name: "ОТВРАЩЕНИЕ", color: "#617356" },
+  cruelty: { name: "ЖЕСТОКОСТЬ", color: "#8a2b2b" },
+  stubbornness: { name: "УПРЯМСТВО", color: "#c99d3a" },
+  pragmatism: { name: "ПРАГМАТИЗМ", color: "#bda075" },
 };
 
 const SKILL_VOICES: Record<string, VoiceMeta> = Object.fromEntries(
